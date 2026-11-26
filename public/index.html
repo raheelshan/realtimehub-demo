@@ -177,7 +177,9 @@ async function join(name) {
     ev('JOINED ' + name + '  members: ' + res.users.join(', '), 'ev-ok');
     addChannel(name, res.users);
   } catch (e) {
-    ev('JOIN REFUSED ' + name + ': ' + (e.message || e).replace(/^.*HubException: /, ''), 'ev-err');
+    const why = (e.message || e).replace(/^.*HubException: /, '');
+    ev('JOIN REFUSED ' + name + ': ' + why, 'ev-err');
+    if (/does not allow/.test(why)) ev('Hint: your token is Scoped, so only the listed channels work. Disconnect, set Token to Open, and connect again to join any name.', 'ev-pres');
   }
   syncButtons();
 }
