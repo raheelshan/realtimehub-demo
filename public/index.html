@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RealtimeHub Channels Demo</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2330; --muted:#6b7585; --line:#e2e6ec; --me:#2f6fed; --me-text:#fff; --them:#eef1f5; --ok:#1f9d55; --warn:#d98a00; --bad:#d64545; --pub:#1f9d55; --priv:#d98a00; --pres:#7b4fd6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151b; --card:#1b2029; --text:#e6e9ef; --muted:#8e98a8; --line:#2b323e; --them:#262d39; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,sans-serif; }
+  .wrap { max-width:1100px; margin:0 auto; padding:16px; }
+  h1 { margin:0 0 2px; font-size:20px; } h2 { margin:0; font-size:15px; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .grid { display:grid; grid-template-columns:1.6fr 1fr; gap:16px; margin-top:16px; align-items:start; }
+  @media (max-width:800px) { .grid { grid-template-columns:1fr; } }
+  input[type=text], select { padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; }
+  button { padding:8px 12px; border:0; border-radius:8px; background:var(--me); color:#fff; font:inherit; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+  button:disabled { opacity:.45; cursor:default; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); display:inline-block; }
+  .dot[data-s=connected] { background:var(--ok); } .dot[data-s=connecting], .dot[data-s=reconnecting] { background:var(--warn); } .dot[data-s=disconnected] { background:var(--bad); }
+  .tag { font-size:11px; padding:1px 7px; border-radius:99px; color:#fff; }
+  .tag.public { background:var(--pub); } .tag.private { background:var(--priv); } .tag.presence { background:var(--pres); } .tag.custom { background:var(--muted); }
+  .rooms { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .room { border:1px solid var(--line); border-radius:10px; padding:8px 10px; display:flex; gap:8px; align-items:center; }
+  .joined { display:grid; gap:12px; margin-top:12px; }
+  .chan { border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .chan .head { display:flex; gap:8px; align-items:center; padding:9px 12px; border-bottom:1px solid var(--line); }
+  .chan .head h2 { flex:1; }
+  .chan .body { display:grid; grid-template-columns:1fr 170px; }
+  .log { height:170px; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
+  .msg { max-width:85%; padding:5px 10px; border-radius:12px; background:var(--them); word-wrap:anywhere; }
+  .msg.me { align-self:flex-end; background:var(--me); color:var(--me-text); }
+  .msg small { display:block; opacity:.7; font-size:11px; }
+  .members { border-left:1px solid var(--line); padding:10px 12px; font-size:13px; }
+  .members ul { margin:6px 0 0; padding:0; list-style:none; } .members li::before { content:"\25CF "; color:var(--ok); }
+  .send { display:flex; gap:8px; padding:8px 12px; border-top:1px solid var(--line); } .send input { flex:1; }
+  .events { height:420px; overflow-y:auto; font:12px/1.5 ui-monospace,Consolas,monospace; }
+  .events div { padding:2px 0; border-bottom:1px dashed var(--line); word-wrap:anywhere; }
+  .ev-err { color:var(--bad); } .ev-ok { color:var(--ok); } .ev-pres { color:var(--pres); }
+  details { margin-top:12px; } summary { cursor:pointer; }
+  code { background:var(--them); padding:1px 5px; border-radius:5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RealtimeHub channels demo</h1>
+  <p class="muted" style="margin:0 0 12px">Open this page in two browsers (or one normal window and one private window), connect as different users and try public, private and presence channels.</p>
+
+  <div class="card">
+    <div class="row">
+      <label>Name <input id="user" type="text" size="10" value="" placeholder="alice"></label>
+      <label>Token
+        <select id="mode">
+          <option value="scoped">Scoped (backend lists allowed channels)</option>
+          <option value="open">Open (no list, any channel)</option>
+        </select>
+      </label>
+      <span id="accessBox">Private access:
+        <label><input type="checkbox" id="accA" checked> room-a</label>
+        <label><input type="checkbox" id="accB"> room-b</label>
+      </span>
+      <button id="connect">Connect</button>
+      <button id="disconnect" class="ghost" disabled>Disconnect</button>
+      <span><span class="dot" id="dot" data-s="disconnected"></span> <span id="state" class="small muted">disconnected</span></span>
+    </div>
+    <div class="small muted" style="margin-top:8px" id="tokenInfo">Not connected.</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Channels</h2>
+      <div class="small muted">Pick a channel, join it, then send. Messages reach everyone who joined that channel.</div>
+      <div class="rooms" id="rooms"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="custom" type="text" placeholder="any channel name, e.g. private.room-b" size="30">
+        <button id="joinCustom" class="ghost" disabled>Try to join</button>
+      </div>
+      <div class="joined" id="joined"></div>
+      <details>
+        <summary>What am I looking at?</summary>
+        <p class="small"><b>Public</b> <code>public.lobby</code>: everyone's token lists it, so anyone can join.<br>
+        <b>Private</b> <code>private.room-a</code> / <code>room-b</code>: only tokens whose backend listed them can join. Connect as <code>bob</code> without room-b, then try to join it and read the refusal in the event log. Switch Token to <i>Open</i> and the same join succeeds: that is what "no channel list" means.<br>
+        <b>Presence</b> <code>presence.office</code>: every channel tracks who is in it. Join it in two browsers and watch the member list and the join/leave events. Two tabs of one name count as one member.</p>
+      </details>
+    </div>
+    <div class="card">
+      <h2>Event log</h2>
+      <div class="small muted">What the hub tells your browser.</div>
+      <div class="events" id="events"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/signalr.min.js"></script>
+<script type="module">
+import { createRealtimeClient } from '/realtimehub-client.js';
+
+const $ = (id) => document.getElementById(id);
+const ROOMS = [
+  { name: 'public.lobby', kind: 'public', note: 'anyone' },
+  { name: 'private.room-a', kind: 'private', note: 'needs room-a access' },
+  { name: 'private.room-b', kind: 'private', note: 'needs room-b access' },
+  { name: 'presence.office', kind: 'presence', note: 'who is here' },
+];
+const kindOf = (n) => ROOMS.find((r) => r.name === n)?.kind ?? 'custom';
+const joined = new Map();   // channel -> { el, log, list, members:Set }
+let client = null, me = '';
+
+function ev(text, cls = '') {
+  const d = document.createElement('div'); if (cls) d.className = cls;
+  d.textContent = new Date().toLocaleTimeString() + '  ' + text;
+  $('events').prepend(d);
+}
+const setStatus = (s) => { $('dot').dataset.s = s; $('state').textContent = s; };
+const connected = () => client && client.status === 'connected';
+
+// Room buttons
+for (const r of ROOMS) {
+  const el = document.createElement('div'); el.className = 'room';
+  el.innerHTML = '<span class="tag ' + r.kind + '">' + r.kind + '</span><b></b><span class="small muted"></span><button class="ghost" disabled>Join</button>';
+  el.querySelector('b').textContent = r.name; el.querySelector('.muted').textContent = r.note;
+  el.querySelector('button').onclick = () => join(r.name);
+  r.btn = el.querySelector('button'); $('rooms').append(el);
+}
+
+function syncButtons() {
+  const on = connected();
+  for (const r of ROOMS) r.btn.disabled = !on || joined.has(r.name);
+  $('joinCustom').disabled = !on;
+  $('connect').disabled = on || client !== null; $('disconnect').disabled = client === null;
+}
+$('mode').onchange = () => { $('accessBox').style.display = $('mode').value === 'open' ? 'none' : ''; };
+
+async function fetchToken() {
+  const access = [$('accA').checked && 'a', $('accB').checked && 'b'].filter(Boolean).join(',');
+  const r = await fetch('/api/token?' + new URLSearchParams({ user: me, mode: $('mode').value, access }));
+  const j = await r.json();
+  if (!r.ok) { ev('Token error: ' + (j.error ?? r.status), 'ev-err'); throw new Error(j.error ?? 'token'); }
+  window.__hubUrl = j.hubUrl;
+  $('tokenInfo').textContent = j.channels
+    ? 'Token for ' + me + ' allows only: ' + j.channels.join(', ')
+    : 'Token for ' + me + ' has no channel list (open mode): any channel name is allowed.';
+  return j;
+}
+
+$('connect').onclick = async () => {
+  me = $('user').value.trim() || 'guest-' + Math.random().toString(36).slice(2, 6);
+  $('user').value = me;
+  let first;
+  try { first = await fetchToken(); } catch { return; }
+  let used = false;
+  client = createRealtimeClient({
+    hubUrl: first.hubUrl,
+    fetchToken: async () => { if (!used) { used = true; return first; } return fetchToken(); },
+    onStatus: (s) => { setStatus(s); if (s === 'connected') ev('Connected as ' + me, 'ev-ok'); syncButtons(); },
+    onEvent: onMessage,
+    onPresence: onPresence,
+  });
+  syncButtons();
+  try { await client.start(); } catch (e) { ev('Connect failed: ' + e.message, 'ev-err'); }
+  syncButtons();
+};
+$('disconnect').onclick = async () => {
+  await client?.stop(); client = null; joined.clear(); $('joined').replaceChildren();
+  setStatus('disconnected'); $('tokenInfo').textContent = 'Not connected.'; ev('Disconnected');
+  syncButtons();
+};
+
+async function join(name) {
+  if (!connected()) return;
+  try {
+    const res = await client.joinChannel(name);
+    ev('JOINED ' + name + '  members: ' + res.users.join(', '), 'ev-ok');
+    addChannel(name, res.users);
+  } catch (e) {
+    ev('JOIN REFUSED ' + name + ': ' + (e.message || e).replace(/^.*HubException: /, ''), 'ev-err');
+  }
+  syncButtons();
+}
+$('joinCustom').onclick = () => { const n = $('custom').value.trim(); if (n) join(n); };
+
+function addChannel(name, users) {
+  if (joined.has(name)) return;
+  const el = document.createElement('div'); el.className = 'chan';
+  el.innerHTML = '<div class="head"><span class="tag"></span><h2></h2><button class="ghost">Leave</button></div>' +
+    '<div class="body"><div class="log"></div><div class="members"><b>Members (<span class="n">0</span>)</b><ul></ul></div></div>' +
+    '<div class="send"><input type="text" placeholder="Message"><button>Send</button></div>';
+  const tag = el.querySelector('.tag'); tag.textContent = kindOf(name); tag.classList.add(kindOf(name));
+  el.querySelector('h2').textContent = name;
+  const st = { el, log: el.querySelector('.log'), list: el.querySelector('ul'), n: el.querySelector('.n'), members: new Set(users) };
+  joined.set(name, st);
+  const input = el.querySelector('.send input');
+  const send = async () => {
+    const text = input.value.trim(); if (!text) return; input.value = '';
+    try { await client.sendToChannel(name, 'chat', { text }); }
+    catch (e) { ev('SEND REFUSED ' + name + ': ' + (e.message || e).replace(/^.*HubException: /, ''), 'ev-err'); }
+  };
+  el.querySelector('.send button').onclick = send;
+  input.onkeydown = (e) => { if (e.key === 'Enter') send(); };
+  el.querySelector('.head button').onclick = async () => {
+    await client.leaveChannel(name); joined.delete(name); el.remove(); ev('LEFT ' + name); syncButtons();
+  };
+  $('joined').append(el); renderMembers(st);
+}
+
+function renderMembers(st) {
+  st.list.replaceChildren(...[...st.members].sort().map((u) => { const li = document.createElement('li'); li.textContent = u + (u === me ? ' (you)' : ''); return li; }));
+  st.n.textContent = st.members.size;
+}
+
+function onMessage(m) {
+  const st = joined.get(m.channel); if (!st) return;
+  const d = document.createElement('div'); d.className = 'msg' + (m.from === me ? ' me' : '');
+  d.textContent = m.payload?.text ?? JSON.stringify(m.payload);
+  const s = document.createElement('small'); s.textContent = m.from; d.append(s);
+  st.log.append(d); st.log.scrollTop = st.log.scrollHeight;
+  ev('MESSAGE ' + m.channel + ' from ' + m.from + ': ' + (m.payload?.text ?? ''));
+}
+
+function onPresence({ channel, userId, type }) {
+  const st = joined.get(channel); if (!st) return;
+  type === 'join' ? st.members.add(userId) : st.members.delete(userId);
+  renderMembers(st);
+  ev('PRESENCE ' + channel + ': ' + userId + ' ' + (type === 'join' ? 'joined' : 'left'), 'ev-pres');
+}
+
+$('user').value = new URLSearchParams(location.search).get('user') ?? '';
+syncButtons();
+</script>
+</body>
+</html>
