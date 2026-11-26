@@ -50,6 +50,16 @@
   <h1>RealtimeHub channels demo</h1>
   <p class="muted" style="margin:0 0 12px">Open this page in two browsers (or one normal window and one private window), connect as different users and try public, private and presence channels.</p>
 
+  <div class="card" style="margin-bottom:16px">
+    <h2>How to try it (2 browsers, or one normal and one private window)</h2>
+    <ol class="small" style="margin:8px 0 0;padding-left:20px">
+      <li><b>Public.</b> Browser 1: name <code>alice</code>, Token <i>Scoped</i>, tick room-a, Connect. Browser 2: name <code>bob</code>, tick room-a and room-b, Connect. Both click Join on <code>public.lobby</code> and chat. Anyone can join this one.</li>
+      <li><b>Private.</b> In browser 1 (alice) click Join on <code>private.room-b</code>. It is refused, because alice's token does not list it. In browser 2 (bob) it works. Your backend decides this when it creates the token.</li>
+      <li><b>Open mode.</b> Fields are locked while connected: click <i>Disconnect</i>, set Token to <i>Open</i>, Connect again. Now alice can join <code>private.room-b</code> or any name you type in the custom box, such as <code>trips.21</code>. No channel list means any channel.</li>
+      <li><b>Presence.</b> Both browsers join <code>presence.office</code>. The member list shows who is in the room, and the event log shows each join and leave live. Click Leave in one browser and watch the other.</li>
+    </ol>
+  </div>
+
   <div class="card">
     <div class="row">
       <label>Name <input id="user" type="text" size="10" value="" placeholder="alice"></label>
@@ -68,6 +78,7 @@
       <span><span class="dot" id="dot" data-s="disconnected"></span> <span id="state" class="small muted">disconnected</span></span>
     </div>
     <div class="small muted" style="margin-top:8px" id="tokenInfo">Not connected.</div>
+    <div class="small" id="lockNote" style="display:none;margin-top:4px;color:var(--warn)">Name, Token and access are locked while connected. Click Disconnect to change them.</div>
   </div>
 
   <div class="grid">
@@ -80,7 +91,7 @@
         <button id="joinCustom" class="ghost" disabled>Try to join</button>
       </div>
       <div class="joined" id="joined"></div>
-      <details>
+      <details open>
         <summary>What am I looking at?</summary>
         <p class="small"><b>Public</b> <code>public.lobby</code>: everyone's token lists it, so anyone can join.<br>
         <b>Private</b> <code>private.room-a</code> / <code>room-b</code>: only tokens whose backend listed them can join. Connect as <code>bob</code> without room-b, then try to join it and read the refusal in the event log. Switch Token to <i>Open</i> and the same join succeeds: that is what "no channel list" means.<br>
@@ -132,6 +143,9 @@ function syncButtons() {
   for (const r of ROOMS) r.btn.disabled = !on || joined.has(r.name);
   $('joinCustom').disabled = !on;
   $('connect').disabled = on || client !== null; $('disconnect').disabled = client === null;
+  const locked = client !== null;
+  for (const id of ['user', 'mode', 'accA', 'accB']) $(id).disabled = locked;
+  $('lockNote').style.display = locked ? '' : 'none';
 }
 $('mode').onchange = () => { $('accessBox').style.display = $('mode').value === 'open' ? 'none' : ''; };
 
